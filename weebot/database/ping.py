@@ -3,150 +3,132 @@
 """\
 This script define Anime Watch Party Handler Telegram Bot ping operations
 
-:method retrieve_pingable_anime_list(chat_id: str, pageNumber: int = 1): tuple[dict, int]
-:method ping_anime(id: int = None, chat_id: str = None): tuple[list, str]
-:method ping_multiples_animes(indexList: object, chat_id: str): tuple[list, list, list]
+:method retrieve_pingable_show_list(chat_id: str, pageNumber: int = 1): tuple[dict, int]
+:method ping_show(id: int = None, chat_id: str = None): tuple[list, str]
+:method ping_multiples_shows(indexList: object, chat_id: str): tuple[list, list, list]
 :method who_to_ping(old: object, new: object): list
 """
 
 __author__ = "Antônio Mazzarolo and Matheus Soares"
 __credits__ = ["Antônio Mazzarolo", "Matheus Soares"]
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 __maintainer__ = "Antônio Mazzarolo"
 __email__ = "aplmazzarolo@gmail.com"
 
 from weebot import TRACKED_LIST_FILE, PAGE_SIZE
 import logging, json, math
 
-def retrieve_pingable_anime_list(chat_id: str, pageNumber: int = 1):
+def retrieve_pingable_show_list(chat_id: str, pageNumber: int = 1):
     """
-    Retrieve pingable animes based on pagination and chat id.
+    Retrieve pingable shows based on pagination and chat id.
     
     :param chat_id: Telegram's chat id
     :param pageNumber: Current page for pagination
-    :return: List of animes and Total amount of animes
+    :return showList: List of shows
+    :return totalSize: Total amount of shows
     """
     # Set data
-    aniList = {}
+    showList = {}
 
-    # Iterate over list of tracked animes and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r+") as file:
-        file.seek(0,2)
+    # Iterate over list of tracked shows and check if it is tracked by the context provided
+    with open(TRACKED_LIST_FILE, "r") as file:
+        data = json.loads(file.read() or "[]")
 
-        if (file.tell()):
-            file.seek(0)
-            data = json.load(file)
+    showList.update({
+        show["id"]: show["namePreferred"]
+        for show in data
+        for watchlist in show["watchlist"]
+        if chat_id in watchlist and len(watchlist[chat_id]["party"]) > 0
+    })
 
-            for anime in data:
-                for watchlist in anime["watchlist"]:
-                    if chat_id in watchlist:
-                        # Add only pingable animes
-                        if len(watchlist[chat_id]["party"]) > 0:
-                            aniList.update({anime["id"]: anime["namePreferred"]})
-
-    # Set pagination information and split anime list accordingly
-    totalSize = math.ceil(len(aniList)/PAGE_SIZE)
-    if math.ceil(len(aniList)/PAGE_SIZE) > 1:
+    # Set pagination information and split show list accordingly
+    totalSize = math.ceil(len(showList)/PAGE_SIZE)
+    if totalSize > 1:
         listSlice = slice((pageNumber-1)*PAGE_SIZE,pageNumber*PAGE_SIZE)
-        aniList = dict(list(aniList.items())[listSlice])
+        showList = dict(list(showList.items())[listSlice])
 
-    return aniList, totalSize
+    return showList, totalSize
 
-def ping_anime(id: int = None, chat_id: str = None):
+def ping_show(id: int = None, chat_id: str = None):
     """
-    Retrieve usernames to ping based on anime id and chat id.
+    Retrieve usernames to ping based on show id and chat id.
     
-    :param id: Anime id
+    :param id: Show id
     :param chat_id: Telegram's chat id
-    :return: List of usernames to ping and Anime name
+    :return usernames: List of usernames to ping
+    :return showName: Show name
     """
     # Set data
-    data = []
-    animeName = ''
-    usernames = []
+    data, showName, usernames = [], '', []
 
-    # Iterate over list of tracked animes and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r+") as file:
-        file.seek(0,2)
+    # Iterate over list of tracked shows and check if it is tracked by the context provided
+    with open(TRACKED_LIST_FILE, "r") as file:
+        data = json.loads(file.read() or "[]")
 
-        if (file.tell()):
-            file.seek(0)
-            data = json.load(file)
+    show = next((s for s in data if s["id"] == id), None)
+    if show:
+        showName = show["namePreferred"]
+        watchlist = next((w for w in show["watchlist"] if chat_id in w), None)
+        if watchlist: usernames.extend(next(iter(user.values())) for user in watchlist[chat_id]["party"])
 
-            for anime in data:
-                if anime["id"] == id:
-                    animeName = anime["namePreferred"]
-                    for watchlist in anime["watchlist"]:
-                        # Set usernames to ping if context is found
-                        if chat_id in watchlist:
-                            for user in watchlist[chat_id]["party"]:
-                                usernames.append(next(iter(user.values())))
-                            break
+    return usernames, showName
 
-    return usernames, animeName
-
-def ping_multiples_animes(indexList: object, chat_id: str):
+def ping_multiples_shows(indexList: object, chat_id: str):
     """
-    Retrieve usernames to ping based on list of anime index and chat id.
+    Retrieve usernames to ping based on list of show index and chat id.
     
-    :param indexList: List of anime index
+    :param indexList: List of show index
     :param chat_id: Telegram's chat id
-    :return: List of usernames to ping, List of pingable animes and List of unpingable animes
+    :return usernames: List of usernames to ping
+    :return shows: List of pingable shows
+    :return showsUnsubscribed: List of unpingable shows
     """
     # Set data
-    count = 0
-    usernames = []
-    animes = []
-    animesUnsubscribed = []
+    count, usernames, shows, showsUnsubscribed = 0, [], [], []
 
-    # Iterate over list of tracked animes and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r+") as file:
-        file.seek(0,2)
+    # Iterate over list of tracked shows and check if it is tracked by the context provided
+    with open(TRACKED_LIST_FILE, "r") as file:
+        data = json.loads(file.read() or "[]")
 
-        if (file.tell()):
-            file.seek(0)
-            data = json.load(file)
+        for show in data:
+            for watchlist in show["watchlist"]:
+                if chat_id not in watchlist:
+                    continue
 
-            for anime in data:
-                for watchlist in anime["watchlist"]:
-                    if chat_id in watchlist:
-                        # Check if index matches the list provided
-                        if str(count) in indexList:
-                            # Set list of subscribed and unsubscribed animes
-                            if (anime["namePreferred"] not in animes) and (anime["namePreferred"] not in animesUnsubscribed):
-                                if len(watchlist[chat_id]["party"]) > 0:
-                                    animes.append(anime["namePreferred"])
-                                else:
-                                    animesUnsubscribed.append(anime["namePreferred"])
+                if str(count) in indexList:
+                    name = show["namePreferred"]
+                    party = watchlist[chat_id]["party"]
 
-                            # Set usernames to ping
-                            for user in watchlist[chat_id]["party"]:
-                                username = next(iter(user.values()))
-                                if username not in usernames:
-                                    usernames.append(username)
+                    if name not in shows and name not in showsUnsubscribed:
+                        (shows if party else showsUnsubscribed).append(name)
 
-                        count += 1
-                        break
+                    for user in party:
+                        username = next(iter(user.values()))
+                        if username not in usernames:
+                            usernames.append(username)
 
-    return usernames, animes, animesUnsubscribed
+                count += 1
+                break
+
+    return usernames, shows, showsUnsubscribed
 
 def who_to_ping(old: object, new: object):
     """
-    Retrieve list of chat id to ping when there is a new anime episode based on new and old anime metadata.
+    Retrieve list of chat id to ping when there is a new show episode based on new and old show metadata.
     
-    :param old: Old anime metadata
-    :param new: New anime metadata
-    :return: List of usernames to chat ids to ping
+    :param old: Old show metadata
+    :param new: New show metadata
+    :return pingList: List of usernames to chat ids to ping
     """
     # Set Data
     pingList = []
 
     # Retrieve list of contexts to receive new episode updates
-    if old["nextAiringEpisode"] != None:
-        if (new["nextAiringEpisode"] == None
-            or old["nextAiringEpisode"]["episode"] != new["nextAiringEpisode"]["episode"]
-            or new["nextAiringEpisode"]["timeUntilAiring"] < 0):
-            for watchlist in old["watchlist"]:
-                pingList.append(next(iter(watchlist.keys())))
+    if old["nextAiringEpisode"] is not None and (
+        new["nextAiringEpisode"] is None
+        or old["nextAiringEpisode"]["episode"] != new["nextAiringEpisode"]["episode"]
+        or new["nextAiringEpisode"]["timeUntilAiring"] < 0
+    ):
+        pingList.extend(next(iter(watchlist)) for watchlist in old["watchlist"])
 
     return pingList

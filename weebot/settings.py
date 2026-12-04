@@ -8,7 +8,7 @@ This script define global variables for Anime Watch Party Handler Telegram Bot
 
 __author__ = "Antônio Mazzarolo and Matheus Soares"
 __credits__ = ["Antônio Mazzarolo", "Matheus Soares"]
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __maintainer__ = "Antônio Mazzarolo"
 __email__ = "aplmazzarolo@gmail.com"
 
@@ -22,7 +22,7 @@ def init():
     """
     global TOKEN, BOT_USERNAME
     global conversations, conversationPagination, conversationFuzzyStr
-    global menu, help, pagination, confirmation
+    global menu, help, pagination, confirmation, showType, handlerText
 
     # Configuration
     creds = json.load(open('credentials.json'))
@@ -48,13 +48,13 @@ def init():
         "Ping": "🚨"
     }
     help = {
-        "List": "List all current animes being watched and their progress",
-        "Update": "Set which was the last episode watched for an anime",
-        "Track" : "Choose an anime to track new episodes",
-        "Untrack": "Stop anime new episodes updates",
+        "List": "List all current shows being watched and their progress",
+        "Update": "Set which was the last episode watched for an show",
+        "Track" : "Choose an show to track new episodes",
+        "Untrack": "Stop show new episodes updates",
         "Subscribe": "Subscribe to receive updates when a watch party is happening",
-        "Unsubscribe" : "Unsubscribe to stop receiving anime pings",
-        "Ping": "Ping all subscribed persons to an anime",
+        "Unsubscribe" : "Unsubscribe to stop receiving show pings",
+        "Ping": "Ping all subscribed persons to an show",
     }
     pagination = {
         "0": "0️⃣",
@@ -72,3 +72,44 @@ def init():
         "yes": "👍",
         "no": "👎"
     }
+    showType = {
+        "anime": "🥷",
+        "tvshow": "📺"
+    }
+    handlerText = [
+        {
+            "Update" : {
+                "baseText" : "Which Show you want to update:\n\n",
+                "confirmationText" : "Are you sure you want to update ",
+                "successfulText" : "Please send me only the episode number."
+            }
+        },
+        {
+            "Untrack" : {
+                "baseText" : "Which Show you want to untrack:\n\n",
+                "confirmationText" : "Are you sure you want to untrack ",
+                "successfulText" : "Successfully untracked "
+            }
+        },
+        {
+            "Subscribe" : {
+                "baseText" : "Which Show you want to subscribe:\n\n",
+                "confirmationText" : "Are you sure you want to subscribe to ",
+                "successfulText" : " successfully subscribed to "
+            }
+        },
+        {
+            "Unsubscribe" : {
+                "baseText" : "Which Show you want to unsubscribe:\n\n",
+                "confirmationText" : "Are you sure you want to unsubscribe from ",
+                "successfulText" : " successfully unsubscribed from "
+            }
+        },
+        {
+            "Ping" : {
+                "baseText" : "Which Show you want to ping:\n\n",
+                "confirmationText" : "Are you sure you want to ping viewers from ",
+                "successfulText" : " let\'s watch "
+            }
+        }
+    ]
