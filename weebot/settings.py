@@ -79,35 +79,35 @@ def init():
     handlerText = [
         {
             "Update" : {
-                "baseText" : "Which Show you want to update:\n\n",
+                "baseText" : "Which show you want to update:\n\n",
                 "confirmationText" : "Are you sure you want to update ",
                 "successfulText" : "Please send me only the episode number."
             }
         },
         {
             "Untrack" : {
-                "baseText" : "Which Show you want to untrack:\n\n",
+                "baseText" : "Which show you want to untrack:\n\n",
                 "confirmationText" : "Are you sure you want to untrack ",
                 "successfulText" : "Successfully untracked "
             }
         },
         {
             "Subscribe" : {
-                "baseText" : "Which Show you want to subscribe:\n\n",
+                "baseText" : "Which show you want to subscribe:\n\n",
                 "confirmationText" : "Are you sure you want to subscribe to ",
                 "successfulText" : " successfully subscribed to "
             }
         },
         {
             "Unsubscribe" : {
-                "baseText" : "Which Show you want to unsubscribe:\n\n",
+                "baseText" : "Which show you want to unsubscribe:\n\n",
                 "confirmationText" : "Are you sure you want to unsubscribe from ",
                 "successfulText" : " successfully unsubscribed from "
             }
         },
         {
             "Ping" : {
-                "baseText" : "Which Show you want to ping:\n\n",
+                "baseText" : "Which show you want to ping:\n\n",
                 "confirmationText" : "Are you sure you want to ping viewers from ",
                 "successfulText" : " let\'s watch "
             }

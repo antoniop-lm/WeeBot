@@ -1,6 +1,6 @@
 # WeeBot
 
-Weebot is a Anime and TV Show Watch Party Handler Telegram Bot.
+Weebot is an Anime and TV Show Watch Party Handler Telegram Bot.
 
 ## Installation
 

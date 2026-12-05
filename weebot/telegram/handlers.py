@@ -194,7 +194,7 @@ async def handle_response(text: str, update: Update, context: ContextTypes.DEFAU
             if(not is_tracked):
                 # Set response
                 response = ('I couldn\'t find any show with that name. 😭\nPlease, click on ❌ and try to send me another name!\n' if (len(found) == 0) 
-                            else 'I found these Shows. 😋 Is it any of these? 🤔\n\n')
+                            else 'I found these shows. 😋 Is it any of these? 🤔\n\n')
                 for show in found: showList.update({show["id"]: show["namePreferred"]})
 
                 # Create menu

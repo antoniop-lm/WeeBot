@@ -115,7 +115,7 @@ async def list_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     showList = retrieve_show_list_detail(str(chat_id), usePagination=False)[0]
 
     # Command context
-    text, count = 'No Show is being tracked at the moment.', 0
+    text, count = 'No show is being tracked at the moment.', 0
     if len(showList) > 0:
         text = 'These are the shows being tracked:\n\n'
         for show in showList:
