@@ -61,11 +61,7 @@ def createPagination(showList: dict, text: str, size: int, pageNumber: int, oper
     :return buttons: List of telegram message buttons
     :return text: Telegram message text
     """
-    # Set pagination data
-    showListSize = len(showList)
-    buttons = []
-    row = []
-    count = 0
+    showListSize, buttons, row, count = len(showList), [], [], 0
 
     # Check if show list exists
     if showListSize > 0:
@@ -161,7 +157,8 @@ async def optionHandler(operation: str, update: Update, context: ContextTypes.DE
     pageNumber = (conversationPagination.get(str(message_id)).get('Value') 
                   if str(message_id) in conversationPagination 
                   else 1)
-    
+    operation = operation if operation else optionClicked.split()[-1]
+
     # Update page number based on option
     match optionClicked:
         case str(x) if 'next' in x:
@@ -193,9 +190,9 @@ async def optionHandler(operation: str, update: Update, context: ContextTypes.DE
             logging.info(pageNumber)
         case str(x) if 'prev' in x:
             logging.info(pageNumber)
-        case str(x) if x.replace(' '+operation,'').isnumeric():
-            index = x.split()[0]
-            text = (confirmationText+showList.get(int(index))+'?')
+        case str(x) if (m := re.fullmatch(rf"(\S+) {re.escape(operation)}", x)):
+            index = m.group(1)
+            text = (confirmationText+showList.get(index)+'?')
             
             # Confirmation menu
             for option in weebot.settings.confirmation:
@@ -212,22 +209,22 @@ async def optionHandler(operation: str, update: Update, context: ContextTypes.DE
             match operation:
                 case 'Subscribe':
                     from weebot.database.subscribe import subscribe_show
-                    updated, showName = subscribe_show(int(index), str(chat_id), user_id, username)
+                    updated, showName = subscribe_show(index, str(chat_id), user_id, username)
                     text = ('@'+username+successfulText+showName+'! 😍') if updated else ('@'+username+' is already subscribed to '+showName+'! 😅')
                 case 'Unsubscribe':
                     from weebot.database.subscribe import unsubscribe_show
-                    updated, showName = unsubscribe_show(int(index), str(chat_id), user_id)
+                    updated, showName = unsubscribe_show(index, str(chat_id), user_id)
                     text = ('@'+username+successfulText+showName+'!') if updated else 'Something went wrong 😰, please try again! 🙏'
                 case 'Untrack':
                     from weebot.database.track import untrack_show
-                    updated, showName = untrack_show(int(index), str(chat_id))
+                    updated, showName = untrack_show(index, str(chat_id))
                     text = (successfulText+showName+'!') if updated else 'Something went wrong 😰, please try again! 🙏'
                     if updated:
                         from weebot.telegram.commands import list_command
                         await list_command(update,context)
                 case 'Ping':
                     from weebot.database.ping import ping_show
-                    usernames, showName = ping_show(int(index), str(chat_id))
+                    usernames, showName = ping_show(index, str(chat_id))
                     isPing, text = (True, (' '.join(usernames)+successfulText+showName+'!')) if (len(usernames) != 0) else (False, 'Something went wrong 😰, please try again! 🙏')
                 case 'Update':
                     text += successfulText

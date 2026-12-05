@@ -4,7 +4,7 @@
 This script define Anime Watch Party Handler Telegram Bot ping operations
 
 :method retrieve_pingable_show_list(chat_id: str, pageNumber: int = 1): tuple[dict, int]
-:method ping_show(id: int = None, chat_id: str = None): tuple[list, str]
+:method ping_show(id: str, chat_id: str): tuple[list, str]
 :method ping_multiples_shows(indexList: object, chat_id: str): tuple[list, list, list]
 :method who_to_ping(old: object, new: object): list
 """
@@ -27,12 +27,10 @@ def retrieve_pingable_show_list(chat_id: str, pageNumber: int = 1):
     :return showList: List of shows
     :return totalSize: Total amount of shows
     """
-    # Set data
     showList = {}
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r") as file:
-        data = json.loads(file.read() or "[]")
+    with open(TRACKED_LIST_FILE, "r") as file: data = json.loads(file.read() or "[]")
 
     showList.update({
         show["id"]: show["namePreferred"]
@@ -49,7 +47,7 @@ def retrieve_pingable_show_list(chat_id: str, pageNumber: int = 1):
 
     return showList, totalSize
 
-def ping_show(id: int = None, chat_id: str = None):
+def ping_show(id: str, chat_id: str):
     """
     Retrieve usernames to ping based on show id and chat id.
     
@@ -58,12 +56,10 @@ def ping_show(id: int = None, chat_id: str = None):
     :return usernames: List of usernames to ping
     :return showName: Show name
     """
-    # Set data
     data, showName, usernames = [], '', []
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r") as file:
-        data = json.loads(file.read() or "[]")
+    with open(TRACKED_LIST_FILE, "r") as file: data = json.loads(file.read() or "[]")
 
     show = next((s for s in data if s["id"] == id), None)
     if show:
@@ -83,7 +79,6 @@ def ping_multiples_shows(indexList: object, chat_id: str):
     :return shows: List of pingable shows
     :return showsUnsubscribed: List of unpingable shows
     """
-    # Set data
     count, usernames, shows, showsUnsubscribed = 0, [], [], []
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
@@ -92,15 +87,13 @@ def ping_multiples_shows(indexList: object, chat_id: str):
 
         for show in data:
             for watchlist in show["watchlist"]:
-                if chat_id not in watchlist:
-                    continue
+                if chat_id not in watchlist: continue
 
                 if str(count) in indexList:
                     name = show["namePreferred"]
                     party = watchlist[chat_id]["party"]
 
-                    if name not in shows and name not in showsUnsubscribed:
-                        (shows if party else showsUnsubscribed).append(name)
+                    if name not in shows and name not in showsUnsubscribed: (shows if party else showsUnsubscribed).append(name)
 
                     for user in party:
                         username = next(iter(user.values()))
@@ -120,7 +113,6 @@ def who_to_ping(old: object, new: object):
     :param new: New show metadata
     :return pingList: List of usernames to chat ids to ping
     """
-    # Set Data
     pingList = []
 
     # Retrieve list of contexts to receive new episode updates

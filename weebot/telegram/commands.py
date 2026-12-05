@@ -117,7 +117,7 @@ async def list_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Command context
     text, count = 'No Show is being tracked at the moment.', 0
     if len(showList) > 0:
-        text = 'These are the Shows being tracked:\n\n'
+        text = 'These are the shows being tracked:\n\n'
         for show in showList:
             text += str(count)+': '+show+' '+showList[show][1:]+'\n'
             count += 1

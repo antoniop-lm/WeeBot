@@ -3,8 +3,8 @@
 """\
 This script define request methods for anilist API
 
-:method __search_by_id(content: dict = None): list
-:method __search_by_name(search_term: str = None, content: dict = None): list
+:method __search_by_id(content: dict): list
+:method __search_by_name(search_term: str, content: dict): list
 :method search_anime(id: int = None, search_term: str = None): list
 """
 
@@ -18,7 +18,7 @@ from weebot import URL_ANILIST, SCORE_TRESHOLD, ANIMEURL, RETURN_SIZE, ANILIST_Q
 import logging, requests
 from weebot.utils import calcRatio, orderByScore
 
-def __search_by_id(content: dict = None):
+def __search_by_id(content: dict):
     """
     Search anime using anime id
     
@@ -37,7 +37,7 @@ def __search_by_id(content: dict = None):
                 "format": media["format"],
                 "status": media["status"],
                 "nextAiringEpisode": media["nextAiringEpisode"],
-                "id": media["id"],
+                "id": str(media["id"]),
                 "url": ANIMEURL + str(media["id"]),
                 "episodes": media["episodes"]
             }
@@ -45,7 +45,7 @@ def __search_by_id(content: dict = None):
 
     return anime_found
 
-def __search_by_name(search_term: str = None, content: dict = None):
+def __search_by_name(search_term: str, content: dict):
     """
     Search anime using search_term with fuzzy string.
 
@@ -76,7 +76,7 @@ def __search_by_name(search_term: str = None, content: dict = None):
                     "format": media["format"],
                     "status": media["status"],
                     "nextAiringEpisode": media["nextAiringEpisode"],
-                    "id": media["id"],
+                    "id": str(media["id"]),
                     "url": ANIMEURL + str(media["id"]),
                     "episodes": media["episodes"]
                 }

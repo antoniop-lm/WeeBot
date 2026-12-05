@@ -3,9 +3,9 @@
 """\
 This script define Anime Watch Party Handler Telegram Bot subscribe and unsubscribe operations
 
-:method subscribe_show(id: int = None, chat_id: str = None, user_id: str = None, username: str = None): tuple[bool, str]
+:method subscribe_show(id: str, chat_id: str, user_id: str, username: str): tuple[bool, str]
 :method subscribe_multiple_shows(indexList: object, chat_id: str, user_id: str, username: str): tuple[bool, list, list]
-:method unsubscribe_show(id: int = None, chat_id: str = None, user_id: str = None): tuple[bool, str]
+:method unsubscribe_show(id: str, chat_id: str, user_id: str): tuple[bool, str]
 :method unsubscribe_multiple_shows(indexList: object, chat_id: str, user_id: str): tuple[bool, list, list]
 :method retrieve_subscribable_show_list(chat_id: str, user_id: str, pageNumber: int = 1): tuple[dict, int]
 :method retrieve_unsubscribable_show_list(chat_id: str, user_id: str, pageNumber: int = 1): tuple[dict, int]
@@ -20,7 +20,7 @@ __email__ = "aplmazzarolo@gmail.com"
 from weebot import TRACKED_LIST_FILE, PAGE_SIZE
 import logging, json, math
 
-def subscribe_show(id: int = None, chat_id: str = None, user_id: str = None, username: str = None):
+def subscribe_show(id: str, chat_id: str, user_id: str, username: str):
     """
     Subscribe user to show based on show id, chat id and user id.
     
@@ -36,7 +36,6 @@ def subscribe_show(id: int = None, chat_id: str = None, user_id: str = None, use
     # Iterate over list of tracked shows and check if it is tracked by the context provided
     with open(TRACKED_LIST_FILE, "r+") as file:
         data = json.loads(file.read() or "[]")
-
         show = next((s for s in data if s["id"] == id), None)
         if show:
             showName = show["namePreferred"]
@@ -72,7 +71,6 @@ def subscribe_multiple_shows(indexList: object, chat_id: str, user_id: str, user
     # Iterate over list of tracked shows and check if it is tracked by the context provided
     with open(TRACKED_LIST_FILE, "r+") as file:
         data = json.loads(file.read() or "[]")
-
         for show in data:
             for watchlist in show["watchlist"]:
                 if chat_id not in watchlist: continue
@@ -98,7 +96,7 @@ def subscribe_multiple_shows(indexList: object, chat_id: str, user_id: str, user
 
     return updated, shows, failedShows
 
-def unsubscribe_show(id: int = None, chat_id: str = None, user_id: str = None):
+def unsubscribe_show(id: str, chat_id: str, user_id: str):
     """
     Unsubscribe user to show based on show id, chat id and user id.
     
@@ -191,12 +189,10 @@ def retrieve_subscribable_show_list(chat_id: str, user_id: str, pageNumber: int 
     :return showList: List of shows
     :return totalSize: Total amount of shows
     """
-    # Set data
     showList = {}
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r") as file:
-        data = json.loads(file.read() or "[]")
+    with open(TRACKED_LIST_FILE, "r") as file: data = json.loads(file.read() or "[]")
 
     showList.update({
         show["id"]: show["namePreferred"]
@@ -224,12 +220,10 @@ def retrieve_unsubscribable_show_list(chat_id: str, user_id: str, pageNumber: in
     :return showList: List of shows
     :return totalSize: Total amount of shows
     """
-    # Set data
     showList = {}
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r") as file:
-        data = json.loads(file.read() or "[]")
+    with open(TRACKED_LIST_FILE, "r") as file: data = json.loads(file.read() or "[]")
 
     showList.update({
         show["id"]: show["namePreferred"]

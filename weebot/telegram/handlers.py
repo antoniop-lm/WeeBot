@@ -16,10 +16,10 @@ __version__ = "2.0.0"
 __maintainer__ = "Antônio Mazzarolo"
 __email__ = "aplmazzarolo@gmail.com"
 
-from weebot import ANIMEURL
+from weebot import ANIMEURL, TVSHOWURL
 import weebot.settings
 from weebot.utils import use_regex, createMenu, optionHandler, botHandler, conversationHandler
-import logging
+import logging, re
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
@@ -48,7 +48,7 @@ async def handle_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     pageNumber = (weebot.settings.conversationPagination.get(str(message_id)).get('Value') 
                   if str(message_id) in weebot.settings.conversationPagination 
                   else 1)
-    buttons, row, text = [], [], 'These are the Shows being tracked:\n'
+    buttons, row, text = [], [], 'These are the shows being tracked:\n'
 
     # Choose what to do
     match optionClicked:
@@ -105,27 +105,34 @@ async def handle_track(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     # Get data
     chat_id, user_id, username = update.effective_chat.id, str(update.callback_query.from_user.id), str(update.callback_query.from_user.username)
-    message_id, optionClicked = update.callback_query.message.message_id, update.callback_query.data
-    #text = 'Which type of show you want to track:\n\n'
-    text = 'Please, send me the Show name you want to track:\n\n'
+    message_id, optionClicked, row, buttons = update.callback_query.message.message_id, update.callback_query.data, [], []
+    text = 'Which type of show you want to track:\n\n'
 
     # Choose what to do
     match optionClicked:
         case str(x) if 'Substracker' in x:
             index = x.split()[1]
             from weebot.database.subscribe import subscribe_show
-            updated, showName = subscribe_show(int(index), str(chat_id), user_id, username)
+            updated, showName = subscribe_show(index, str(chat_id), user_id, username)
             text = ('@'+username+' successfully subscribed to '+showName+'! 😍') if updated else ('@'+username+' is already subscribed to '+showName+'! 😅')
             await botHandler(context, 'send', chat_id, text)
             return
-        case str(x) if x.replace(' Track','').isnumeric():
+        case str(x) if (m := re.fullmatch(r"(anime|tvshow) Track", x)):
+            type = m.group(1)
+            text = 'Please, send me the '+type+' name you want to track:\n\n'
+            
+            await botHandler(context, 'edit', chat_id, text, message_id=message_id)
+            conversationHandler('fuzzy', True, type+' Track', str(chat_id), str(message_id), user_id)
+            return
+        case str(x) if (m := re.fullmatch(r"(.+) (anime|tvshow) Track", x)):
             # Get data
-            index = x.split()[0]
+            index = m.group(1)
+            anime = (True if m.group(2) == 'anime' else False)
             from weebot.database.track import track_show, check_if_tracked
-            is_tracked, found = check_if_tracked(id=int(index), chat_id=str(chat_id))[:2]
+            is_tracked, found = check_if_tracked(str(chat_id), anime, index)[:2]
 
             if (not is_tracked):
-                found = track_show(int(index), str(chat_id))
+                found = track_show(index, str(chat_id), anime)
 
                 # Send message
                 text, buttons = ('Successfully tracked '+found[0]["namePreferred"]+'!'), []
@@ -147,10 +154,11 @@ async def handle_track(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not('no' in optionClicked) and str(message_id) in weebot.settings.conversations:
                 conversationHandler('conversation', False, message_id=str(message_id))
 
-    # Send message
-    await botHandler(context, 'edit', chat_id, text, message_id=message_id)
-    # Update last time this conversation fuzzy got a follow up
-    conversationHandler('fuzzy', True, 'Track', str(chat_id), str(message_id), user_id)
+    # Check show type menu
+    for option in weebot.settings.showType:
+        row.append(InlineKeyboardButton(weebot.settings.showType.get(option), callback_data=option+' Track'))
+    buttons.append(row)
+    await botHandler(context, 'edit', chat_id, text, reply_markup=InlineKeyboardMarkup(buttons), message_id=message_id)
 
 async def handle_response(text: str, update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Asynchronous method.
@@ -176,10 +184,11 @@ async def handle_response(text: str, update: Update, context: ContextTypes.DEFAU
 
         # Choose what to do
         if 'Track' in currentFuzzyStr:
-            # MUDAR
+            anime, url = ((True,ANIMEURL) if currentFuzzyStr.split()[0] == 'anime' else (False, TVSHOWURL))
+            type = currentFuzzyStr.split()[0]
             # Check if show is already tracked
             from weebot.database.track import check_if_tracked
-            is_tracked, found = check_if_tracked(search_term=processed, chat_id=str(chat_id))[:2]
+            is_tracked, found = check_if_tracked(str(chat_id), anime, search_term=processed)[:2]
 
             # Track
             if(not is_tracked):
@@ -191,9 +200,8 @@ async def handle_response(text: str, update: Update, context: ContextTypes.DEFAU
                 # Create menu
                 count = 0
                 for show in showList:
-                    row.append(InlineKeyboardButton(weebot.settings.pagination.get(str(count)), callback_data=str(show)+' Track'))
-                    # MUDAR
-                    response += weebot.settings.pagination.get(str(count))+': <a href="'+ANIMEURL+str(show)+'/">'+showList.get(show)+'</a>\n'
+                    row.append(InlineKeyboardButton(weebot.settings.pagination.get(str(count)), callback_data=show+' '+type+' Track'))
+                    response += weebot.settings.pagination.get(str(count))+': <a href="'+url+show+'/">'+showList.get(show)+'</a>\n'
                     count += 1
                 buttons.append(row)
                 no = [InlineKeyboardButton('❌', callback_data='no Track')]
@@ -216,7 +224,7 @@ async def handle_response(text: str, update: Update, context: ContextTypes.DEFAU
                 # Get data
                 index = str(currentFuzzyStr).replace('Update ','')
                 from weebot.database.update import update_show
-                updated, showName, showEpisodes = update_show(int(index), str(chat_id), int(processed))
+                updated, showName, showEpisodes = update_show(index, str(chat_id), int(processed))
 
                 # Set response
                 response = showName+' has only '+str(showEpisodes)+' episodes. Please send me a lower number!'
@@ -250,6 +258,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Get data
     chat_id, user_id = update.effective_chat.id, update.message.from_user.id
     message_id = update.message.reply_to_message.message_id if update.message.reply_to_message else ''
+    is_bot = update.message.reply_to_message.from_user.is_bot if update.message.reply_to_message else False
     message_type, text = str(update.message.chat.type), str(update.message.text)
     conversationFuzzyStr = weebot.settings.conversationFuzzyStr
     if ((update.message != None) and (update.message.edit_date != None)): return
@@ -260,7 +269,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conversationFuzzyStrValueId = (str(chat_id)+str(user_id))
         if conversationFuzzyStrValueId in conversationFuzzyStr:
             if ((conversationFuzzyStr.get(conversationFuzzyStrValueId).get("Message") != str(message_id))
-                and not(update.message.reply_to_message.from_user.is_bot)):
+                and not(is_bot)):
                 return
         else: return
         

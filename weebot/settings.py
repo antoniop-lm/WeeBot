@@ -49,12 +49,12 @@ def init():
     }
     help = {
         "List": "List all current shows being watched and their progress",
-        "Update": "Set which was the last episode watched for an show",
-        "Track" : "Choose an show to track new episodes",
+        "Update": "Set which was the last episode watched for a show",
+        "Track" : "Choose a show to track new episodes",
         "Untrack": "Stop show new episodes updates",
         "Subscribe": "Subscribe to receive updates when a watch party is happening",
         "Unsubscribe" : "Unsubscribe to stop receiving show pings",
-        "Ping": "Ping all subscribed persons to an show",
+        "Ping": "Ping all subscribed persons to a show",
     }
     pagination = {
         "0": "0️⃣",

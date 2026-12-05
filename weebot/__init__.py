@@ -5,6 +5,7 @@ URL_TVMAZE = "https://api.tvmaze.com"
 ANIMEURL = "https://anilist.co/anime/"
 TVSHOWURL = "https://www.imdb.com/title/"
 SCORE_TRESHOLD = 0.7
+TVSCORE_TRESHOLD = 0.5
 TRACKED_LIST_FILE = os.path.join('.','data','tracked_list.json')
 PIN_LIST_FILE = os.path.join('.','data','pin_list.json')
 CONVERSATION_FILE = os.path.join('.','data','conversations.pkl')
@@ -23,7 +24,9 @@ MEDIA_STATUS = {
     "RELEASING"         : "RELEASING",
     "NOT_YET_RELEASED"  : "NOT_YET_RELEASED",
     "CANCELLED"         : "CANCELLED",
-    "HIATUS"            : "HIATUS"
+    "HIATUS"            : "HIATUS",
+    "ENDED"             : "ENDED",
+    "RUNNING"           : "RUNNING"
 }
 MEDIA_FORMAT = {
     "TV"        : "TV",

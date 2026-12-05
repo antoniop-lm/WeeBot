@@ -3,8 +3,8 @@
 """\
 This script define Anime Watch Party Handler Telegram Bot update operations
 
-:method update_show(id: int = None, chat_id: str = None, episode: int = None): tuple[bool, str, int]
-:method update_multiple_shows(indexList: object, chat_id: str): tuple[bool, list]
+:method update_show(id: str, chat_id: str, episode: int): tuple[bool, str, int]
+:method update_multiple_shows(indexList: object, chat_id: str, episode: int = None): tuple[bool, list]
 :method retrieve_updatable_show_list(chat_id: str, pageNumber: int = 1): tuple[dict, int]
 :method update_all_shows(): list
 :method __get_show_episodes(show: dict): int
@@ -17,10 +17,9 @@ __maintainer__ = "Antônio Mazzarolo"
 __email__ = "aplmazzarolo@gmail.com"
 
 from weebot import TRACKED_LIST_FILE, PAGE_SIZE, MEDIA_STATUS
-import logging, json, math
-from weebot.integrations.tvshowlist import search_tvshow
+import logging, json, math, time
 
-def update_show(id: int = None, chat_id: str = None, episode: int = None):
+def update_show(id: str, chat_id: str, episode: int):
     """
     Update show based on show id and chat id.
     
@@ -31,7 +30,6 @@ def update_show(id: int = None, chat_id: str = None, episode: int = None):
     :return showName: Show name
     :return showEpisodes: Show amount of episodes
     """
-    # Set data
     data, showName, updated, showEpisodes = [], '', False, 0
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
@@ -40,8 +38,7 @@ def update_show(id: int = None, chat_id: str = None, episode: int = None):
 
         show = next((s for s in data if s["id"] == id), None)
         if show:
-            showName = show["namePreferred"]
-            watchlist = next((w for w in show["watchlist"] if chat_id in w), None)
+            watchlist, showName = next((w for w in show["watchlist"] if chat_id in w), None), show["namePreferred"]
 
             if watchlist:
                 showEpisodes = (show["episodes"]
@@ -52,8 +49,7 @@ def update_show(id: int = None, chat_id: str = None, episode: int = None):
 
                 # Update episode if context is found and pass validations
                 if showEpisodes is not None and showEpisodes > episode >= 0:
-                    watchlist[chat_id]["episode"] = episode
-                    updated = True
+                    watchlist[chat_id]["episode"], updated = episode, True
 
         # Update file
         if updated:
@@ -74,7 +70,6 @@ def update_multiple_shows(indexList: object, chat_id: str, episode: int = None):
     :return shows: List of updated show names
     :return showEpisodes: Show # episodes
     """
-    # Set data
     data, shows, updated, count, showEpisodes = [], [], False, 0, 0
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
@@ -85,14 +80,12 @@ def update_multiple_shows(indexList: object, chat_id: str, episode: int = None):
             for watchlist in show["watchlist"]:
                 if chat_id not in watchlist: continue
                 if str(count) in indexList:
-                    showEpisodes = __get_show_episodes(show)
-                    name = show["namePreferred"]
+                    showEpisodes, name = __get_show_episodes(show), show["namePreferred"]
                     if name not in shows: shows.append(name)
 
                     oldEpisode = episode if episode is not None else watchlist[chat_id]["episode"] + 1
                     if showEpisodes is not None and showEpisodes > oldEpisode >= 0:
-                        watchlist[chat_id]["episode"] = oldEpisode
-                        updated = True
+                        watchlist[chat_id]["episode"], updated = oldEpisode, True
 
                 count += 1
 
@@ -113,12 +106,10 @@ def retrieve_updatable_show_list(chat_id: str, pageNumber: int = 1):
     :return showList: List of shows
     :return totalSize: Total amount of shows
     """
-    # Set data
     showList = {}
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r") as file:
-        data = json.loads(file.read() or "[]")
+    with open(TRACKED_LIST_FILE, "r") as file: data = json.loads(file.read() or "[]")
 
     showList.update({
         show["id"]: show["namePreferred"]
@@ -141,27 +132,31 @@ def update_all_shows():
 
     :return pingList: List of chat and shows to ping
     """
-    data, pingList, animeList, showList = [], [], [], []
+    data, pingList, showList, now = [], [], [], int(time.time())
 
     # Iterate over list of tracked shows
     with open(TRACKED_LIST_FILE, "r+") as file:
-        data = json.loads(file.read() or "[]")
-        updated = False
-
-        # Set Ids to query
-        for show in data: (showList if show['format'] == 'TV_SHOW' else animeList).append(show['id'])
+        data, updated = json.loads(file.read() or "[]"), False
+        for show in data: 
+            if (show['nextAiringEpisode']['airingAt'] < now if show['nextAiringEpisode'] else False): 
+                showList.append({ "id": show['id'], "format": show['format'] })
 
         # Query for show data on anilist
-        for id in animeList:
-            from weebot.integrations.anilist import search_anime
-            found = search_anime(id)
+        for query in showList:
+            if (query['format'] != "TV_SHOW"):
+                from weebot.integrations.anilist import search_anime
+                found = search_anime(int(query['id']))
+            else:
+                from weebot.integrations.tvshowlist import search_tvshow
+                found = search_tvshow(query['id'])
             if not found: continue
 
             show = next((s for s in data if s["id"] == found[0]["id"]), None)
             if show is None: continue
 
             # Update information if any is found
-            if show["status"] != found[0]["status"] or found[0]["status"] == MEDIA_STATUS["RELEASING"]:
+            if (show["status"] != found[0]["status"] 
+                or (found[0]["status"].upper() == MEDIA_STATUS["RELEASING"] or found[0]["status"].upper() == MEDIA_STATUS["RUNNING"])):
                 updated = True
                 from weebot.database.ping import who_to_ping
                 episodePingList = who_to_ping(show, found[0])

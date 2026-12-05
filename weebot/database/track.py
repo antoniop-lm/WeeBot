@@ -3,9 +3,9 @@
 """\
 This script define Anime Watch Party Handler Telegram Bot track and untrack operations
 
-:method check_if_tracked(id: int = -1, search_term: str = None, chat_id: str = None): tuple[bool, list, str]
-:method track_show(id: int = None, chat_id: str = None): list
-:method untrack_show(id: int = None, chat_id: str = None): tuple[bool, str]
+:method check_if_tracked(chat_id: str, anime: bool, id: str = "-1", search_term: str = None): tuple[bool, list, str]
+:method track_show(id: str, chat_id: str, anime: bool): list
+:method untrack_show(id: str, chat_id: str): tuple[bool, str]
 :method untrack_multiple_shows(indexList: object, chat_id: str): tuple[bool, list]
 :method retrieve_show_list(chat_id: str, pageNumber: int = 1): tuple[dict, int]
 :method retrieve_show_list_detail(chat_id: str, pageNumber: int = 1, usePagination: bool = True): tuple[dict, int, int, str]
@@ -21,9 +21,8 @@ __email__ = "aplmazzarolo@gmail.com"
 from weebot import TRACKED_LIST_FILE, PAGE_SIZE
 import logging, json, math
 from datetime import datetime
-from weebot.integrations.tvshowlist import search_tvshow
 
-def check_if_tracked(id: int = -1, search_term: str = None, chat_id: str = None):
+def check_if_tracked(chat_id: str, anime: bool, id: str = "-1", search_term: str = None):
     """
     Check if show is already tracked based on chat id and show id or search term.
     
@@ -47,15 +46,19 @@ def check_if_tracked(id: int = -1, search_term: str = None, chat_id: str = None)
 
     # Set response
     if not is_tracked:
-        from weebot.integrations.anilist import search_anime
-        found = search_anime(id, search_term)
+        if (anime):
+            from weebot.integrations.anilist import search_anime
+            found = search_anime(int(id), search_term)
+        else:
+            from weebot.integrations.tvshowlist import search_tvshow
+            found = search_tvshow(id, search_term)
         msg = "Found {} results.".format(len(found))
     else:
         msg = "This show is already tracked."
     
     return is_tracked, found, msg
 
-def track_show(id: int = None, chat_id: str = None):
+def track_show(id: str, chat_id: str, anime: bool):
     """
     Track show based on show id and chat id.
     
@@ -64,7 +67,8 @@ def track_show(id: int = None, chat_id: str = None):
     :return found: Show tracked
     """
     from weebot.integrations.anilist import search_anime
-    found, data = search_anime(id), []
+    from weebot.integrations.tvshowlist import search_tvshow
+    found, data = (search_anime(int(id)) if anime else search_tvshow(id)), []
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
     with open(TRACKED_LIST_FILE, "r+") as file:
@@ -87,7 +91,7 @@ def track_show(id: int = None, chat_id: str = None):
 
     return found
 
-def untrack_show(id: int = None, chat_id: str = None):
+def untrack_show(id: str, chat_id: str):
     """
     Untrack show based on show id and chat id.
     
@@ -111,8 +115,7 @@ def untrack_show(id: int = None, chat_id: str = None):
             show["watchlist"] = newWatchlist
 
             # Remove show from file if no one is tracking
-            if not newWatchlist:
-                data = [s for s in data if s["id"] != id]
+            if not newWatchlist: data = [s for s in data if s["id"] != id]
 
         # Update file
         if updated:
@@ -131,7 +134,6 @@ def untrack_multiple_shows(indexList: object, chat_id: str):
     :return updated: True if successfully updated, False otherwise
     :return shows: List of untracked show names
     """
-    logging.info(indexList)
     data, shows, updated, count = [], [], False, 0
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
@@ -180,8 +182,7 @@ def retrieve_show_list(chat_id: str, pageNumber: int = 1):
     showList = {}
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r") as file:
-        data = json.loads(file.read() or "[]")
+    with open(TRACKED_LIST_FILE, "r") as file: data = json.loads(file.read() or "[]")
 
     showList.update({
         show["id"]: show["namePreferred"]
@@ -213,8 +214,7 @@ def retrieve_show_list_detail(chat_id: str, pageNumber: int = 1, usePagination: 
     showList = {}
 
     # Iterate over list of tracked shows and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r") as file:
-        data = json.loads(file.read() or "[]")
+    with open(TRACKED_LIST_FILE, "r") as file: data = json.loads(file.read() or "[]")
 
     showList.update({
         f'<a href="{show["url"]}/">{show["namePreferred"]}</a>': '\n' + __format_episode(show, watchlist, chat_id)

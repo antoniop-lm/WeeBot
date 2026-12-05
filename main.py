@@ -3,16 +3,17 @@
 """\
 This script start Anime Watch Party Handler Telegram Bot
 
-:method handleSavedConversations(ContextTypes.DEFAULT_TYPE): NoReturn
-:method handleEpisodesUpdates(ContextTypes.DEFAULT_TYPE): NoReturn
-:method error(update: Update, context: ContextTypes.DEFAULT_TYPE): NoReturn
+:method __next_15min_interval(): Datetime.Datetime
+:method __handleSavedConversations(ContextTypes.DEFAULT_TYPE): NoReturn
+:method __handleEpisodesUpdates(ContextTypes.DEFAULT_TYPE): NoReturn
+:method __error(update: Update, context: ContextTypes.DEFAULT_TYPE): NoReturn
 
 Usage: main.py
 """
 
 __author__ = "Antônio Mazzarolo and Matheus Soares"
 __credits__ = ["Antônio Mazzarolo", "Matheus Soares"]
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 __maintainer__ = "Antônio Mazzarolo"
 __email__ = "aplmazzarolo@gmail.com"
 
@@ -28,7 +29,19 @@ from weebot.telegram.commands import command_handler, options_command, list_comm
 from weebot.telegram.handlers import handle_message
 from weebot.utils import botHandler
 
-async def handleSavedConversations(context: ContextTypes.DEFAULT_TYPE):
+def __next_15min_interval():
+    """
+    Generate starting time of JobQueue
+    
+    :return datetime.datetime: Time to start
+    """
+    now = datetime.datetime.now()
+    minutes = now.minute + now.second / 60 + now.microsecond / 60_000_000
+    next_block = (int(minutes // 15) + 1) * 15
+    base = now.replace(minute=0, second=0, microsecond=0)
+    return base + datetime.timedelta(minutes=next_block+1)
+
+async def __handleSavedConversations(context: ContextTypes.DEFAULT_TYPE):
     """Asynchronous method.
 
     Expire and save conversation handlers.
@@ -41,7 +54,8 @@ async def handleSavedConversations(context: ContextTypes.DEFAULT_TYPE):
     for option in conversations:
         if conversations.get(option).get('Timestamp') + deleteDelay < now:
             if conversations.get(option).get('chat_id') != None:
-                await botHandler(context, 'edit', conversations.get(option).get('chat_id'), 'This message expired. 😰', message_id=option)
+                try: await botHandler(context, 'edit', conversations.get(option).get('chat_id'), 'This message expired. 😰', message_id=option)
+                except Exception as e: logging.info('Message %s do not exists anymore. Error: %s', option, str(e))
             listToDelete.append(option)
 
     for option in listToDelete:
@@ -70,7 +84,7 @@ async def handleSavedConversations(context: ContextTypes.DEFAULT_TYPE):
     with open(CONVERSATION_FUZZY_STR_FILE, 'wb') as f:
         pickle.dump(conversationFuzzyStr, f)
 
-async def handleEpisodesUpdates(context: ContextTypes.DEFAULT_TYPE):
+async def __handleEpisodesUpdates(context: ContextTypes.DEFAULT_TYPE):
     """Asynchronous method.
 
     Send information about new show episodes released for each telegram chat and show.
@@ -84,7 +98,7 @@ async def handleEpisodesUpdates(context: ContextTypes.DEFAULT_TYPE):
             for show in ping[chat]:
                 await botHandler(context, 'send', chat, show)
 
-async def error(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def __error(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Asynchronous method.
 
     Log telegram execution errors.
@@ -104,6 +118,7 @@ if __name__ == '__main__':
     )
     logging.info('Starting bot...')
     app = Application.builder().token(weebot.settings.TOKEN).build()
+    firstRun = __next_15min_interval()
 
     # Commands
     app.add_handler(CommandHandler('start', options_command))
@@ -123,20 +138,21 @@ if __name__ == '__main__':
     app.add_handler(MessageHandler(filters.TEXT, handle_message))
 
     # Errors
-    app.add_error_handler(error)
+    app.add_error_handler(__error)
 
     # Callback
     app.add_handler(CallbackQueryHandler(menu_callback))
 
     # Update file and expire conversations
     conversationBackup_job_queue: JobQueue = app.job_queue
-    conversationBackup_job_queue.run_repeating(handleSavedConversations, CONVERSATION_CHECK_DELAY)
+    converstationJob = conversationBackup_job_queue.run_repeating(__handleSavedConversations, CONVERSATION_CHECK_DELAY, first=firstRun)
 
     # Send new episodes updates
     episodeUpdate_job_queue: JobQueue = app.job_queue
-    episodeUpdate_job_queue.run_repeating(handleEpisodesUpdates, EPISODE_CHECK_DELAY)
+    episodeJob = episodeUpdate_job_queue.run_repeating(__handleEpisodesUpdates, EPISODE_CHECK_DELAY, first=firstRun)
 
     # Polls the bot
     logging.info('Polling...')
-    app.run_polling(poll_interval=3,
-                    close_loop=False)
+    app.run_polling(poll_interval=3, close_loop=False)
+    logging.info(converstationJob.next_t)
+    logging.info(episodeJob.next_t)
