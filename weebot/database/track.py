@@ -3,325 +3,249 @@
 """\
 This script define Anime Watch Party Handler Telegram Bot track and untrack operations
 
-:method check_if_tracked(id: int = -1, search_term: str = None, chat_id: str = None): tuple[bool, list, str]
-:method track_anime(id: int = None, chat_id: str = None): list
-:method untrack_anime(id: int = None, chat_id: str = None): tuple[bool, str]
-:method untrack_multiple_animes(indexList: object, chat_id: str): tuple[bool, list]
-:method retrieve_anime_list(chat_id: str, pageNumber: int = 1): tuple[dict, int]
-:method retrieve_anime_list_detail(chat_id: str, pageNumber: int = 1, usePagination: bool = True): tuple[dict, int, int, str]
+:method check_if_tracked(chat_id: str, anime: bool, id: str = "-1", search_term: str = None): tuple[bool, list, str]
+:method track_show(id: str, chat_id: str, anime: bool): list
+:method untrack_show(id: str, chat_id: str): tuple[bool, str]
+:method untrack_multiple_shows(indexList: object, chat_id: str): tuple[bool, list]
+:method retrieve_show_list(chat_id: str, pageNumber: int = 1): tuple[dict, int]
+:method retrieve_show_list_detail(chat_id: str, pageNumber: int = 1, usePagination: bool = True): tuple[dict, int, int, str]
+:method __format_episode(show: dict, watchlist: dict, chat_id: str): str
 """
 
 __author__ = "Antônio Mazzarolo and Matheus Soares"
 __credits__ = ["Antônio Mazzarolo", "Matheus Soares"]
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 __maintainer__ = "Antônio Mazzarolo"
 __email__ = "aplmazzarolo@gmail.com"
 
 from weebot import TRACKED_LIST_FILE, PAGE_SIZE
 import logging, json, math
 from datetime import datetime
-from weebot.integrations.anilist import search_anime
 
-def check_if_tracked(id: int = -1, search_term: str = None, chat_id: str = None):
+def check_if_tracked(chat_id: str, anime: bool, id: str = "-1", search_term: str = None):
     """
-    Check if anime is already tracked based on chat id and anime id or search term.
+    Check if show is already tracked based on chat id and show id or search term.
     
-    :param id: Anime id
-    :param search_term: Anime name searched
+    :param id: Show id
+    :param search_term: Show name searched
     :param chat_id: Telegram's chat id
-    :return: True if is tracked, False otherwise, Found Anime metadata and Result message
+    :return is_tracked: True if is tracked, False otherwise
+    :return found: Found Show metadata
+    :return msg: Result message
     """
-    # Set data
-    found = []
-    msg = ""
-    is_tracked = False
+    found, msg, is_tracked = [], "", False
 
-    # Iterate over list of tracked animes and check if it is tracked by the context provided
+    # Iterate over list of tracked shows and check if it is tracked by the context provided
     with open(TRACKED_LIST_FILE, "a+") as file:
-        if (file.tell()):
-            file.seek(0)
-            data = json.load(file)
+        file.seek(0)
+        data = json.loads(file.read() or "[]")
 
-            for anime in data:
-                if anime["id"] == id:
-                    for watchlist in anime["watchlist"]:
-                        if chat_id in watchlist:
-                            is_tracked = True
-                            found = anime
-                            break
+    show = next((s for s in data if s["id"] == id), None)
+    is_tracked = bool(show and any(chat_id in w for w in show["watchlist"]))
+    found = show if is_tracked else None
 
-                if is_tracked:
-                    break
-    
     # Set response
     if not is_tracked:
-        found = search_anime(id=id, 
-                             search_term=search_term)
+        if (anime):
+            from weebot.integrations.anilist import search_anime
+            found = search_anime(int(id), search_term)
+        else:
+            from weebot.integrations.tvshowlist import search_tvshow
+            found = search_tvshow(id, search_term)
         msg = "Found {} results.".format(len(found))
-
     else:
-        msg = "This anime is already tracked."
+        msg = "This show is already tracked."
     
     return is_tracked, found, msg
 
-def track_anime(id: int = None, chat_id: str = None):
+def track_show(id: str, chat_id: str, anime: bool):
     """
-    Track anime based on anime id and chat id.
+    Track show based on show id and chat id.
     
-    :param id: Anime id
+    :param id: Show id
     :param chat_id: Telegram's chat id
-    :return: Anime tracked
+    :return found: Show tracked
     """
-    from weebot.utils import orderByName
-    # Set data
-    found = search_anime(id=id)
-    data = []
+    from weebot.integrations.anilist import search_anime
+    from weebot.integrations.tvshowlist import search_tvshow
+    found, data = (search_anime(int(id)) if anime else search_tvshow(id)), []
 
-    # Iterate over list of tracked animes and check if it is tracked by the context provided
+    # Iterate over list of tracked shows and check if it is tracked by the context provided
     with open(TRACKED_LIST_FILE, "r+") as file:
-        notExists = True
-        file.seek(0,2)
+        data = json.loads(file.read() or "[]")
 
-        if (file.tell()):
-            file.seek(0)
-            data = json.load(file)
+        new_show = found[0]
+        show = next((s for s in data if s["id"] == new_show["id"]), None)
 
-            for anime in data:
-                # Update anime watchlist if found 
-                if (anime["id"] == found[0]["id"]):
-                    anime["watchlist"].append(
-                        {
-                            chat_id: {
-                                "episode": 0,
-                                "party": []
-                            }
-                        }
-                    )
-                    notExists = False
-                    break
-        
-        # Add anime to list if not found
-        if (notExists):
-            found[0]["watchlist"] = [
-                {
-                    chat_id: {
-                        "episode": 0,
-                        "party": []
-                    }
-                }
-            ]
-            data.append(found[0])
-        
-        # Update file
-        data.sort(key=orderByName, reverse=False)
+        if show:
+            show["watchlist"].append({chat_id: {"episode": 0, "party": []}})
+        else:
+            new_show["watchlist"] = [{chat_id: {"episode": 0, "party": []}}]
+            data.append(new_show)
+
+        from weebot.utils import orderByName
+        data.sort(key=orderByName)
         file.seek(0)
         file.write(json.dumps(data) + '\n')
         file.truncate()
 
     return found
 
-def untrack_anime(id: int = None, chat_id: str = None):
+def untrack_show(id: str, chat_id: str):
     """
-    Untrack anime based on anime id and chat id.
+    Untrack show based on show id and chat id.
     
-    :param id: Anime id
+    :param id: Show id
     :param chat_id: Telegram's chat id
-    :return: True if successfully untracked, False otherwise and Anime name
+    :return updated: True if successfully untracked, False otherwise
+    :return showName: Show name
     """
     # Set data
-    data = []
-    animeName = ''
-    updated = False
-    remove = False
+    data, showName, updated = [], '', False
 
-    # Iterate over list of tracked animes and check if it is tracked by the context provided
+    # Iterate over list of tracked shows and check if it is tracked by the context provided
     with open(TRACKED_LIST_FILE, "r+") as file:
-        file.seek(0,2)
+        data = json.loads(file.read() or "[]")
 
-        if (file.tell()):
+        show = next((s for s in data if s["id"] == id), None)
+        if show:
+            showName = show["namePreferred"]
+            newWatchlist = [w for w in show["watchlist"] if chat_id not in w]
+            updated = len(newWatchlist) < len(show["watchlist"])
+            show["watchlist"] = newWatchlist
+
+            # Remove show from file if no one is tracking
+            if not newWatchlist: data = [s for s in data if s["id"] != id]
+
+        # Update file
+        if updated:
             file.seek(0)
-            data = json.load(file)
-            newData = []
+            file.write(json.dumps(data) + '\n')
+            file.truncate()
 
-            for anime in data:
-                # Untrack anime if found
-                if anime["id"] == id:
-                    animeName = anime["namePreferred"]
-                    newWatchlist = []
-                    for watchlist in anime["watchlist"]:
-                        # Remove context
-                        if chat_id not in watchlist:
-                            newWatchlist.append(watchlist)
-                        else:
-                            updated = True
-                    anime["watchlist"] = newWatchlist
+    return updated, showName
 
-                    # No one is tracking anymore
-                    if len(newWatchlist) == 0:
-                        remove = True
+def untrack_multiple_shows(indexList: object, chat_id: str):
+    """
+    Untrack multiple shows based on list of shows index and chat id.
+    
+    :param indexList: List of show index
+    :param chat_id: Telegram's chat id
+    :return updated: True if successfully updated, False otherwise
+    :return shows: List of untracked show names
+    """
+    data, shows, updated, count = [], [], False, 0
 
-                # Add to aux list if not
+    # Iterate over list of tracked shows and check if it is tracked by the context provided
+    with open(TRACKED_LIST_FILE, "r+") as file:
+        data = json.loads(file.read() or "[]")
+
+        newData = []
+        for show in data:
+            newWatchlist = []
+            for watchlist in show["watchlist"]:
+                if chat_id not in watchlist:
+                    newWatchlist.append(watchlist)
+                    continue
+                if str(count) in indexList:
+                    if show["namePreferred"] not in shows:
+                        shows.append(show["namePreferred"])
+                    updated = True
                 else:
-                    newData.append(anime)
+                    newWatchlist.append(watchlist)
 
-            # Remove anime from file if no one is tracking
-            if remove:
-                data = newData
+                count += 1
 
+            # Keep the show only if someone still tracks it
+            if newWatchlist:
+                show["watchlist"] = newWatchlist
+                newData.append(show)
+
+        data = newData
         # Update file
-        if (updated):
+        if updated:
             file.seek(0)
             file.write(json.dumps(data) + '\n')
             file.truncate()
 
-    return updated, animeName
+    return updated, shows
 
-def untrack_multiple_animes(indexList: object, chat_id: str):
+def retrieve_show_list(chat_id: str, pageNumber: int = 1):
     """
-    Untrack multiple animes based on list of animes index and chat id.
-    
-    :param indexList: List of anime index
-    :param chat_id: Telegram's chat id
-    :return: True if successfully updated, False otherwise and List of untracked anime names
-    """
-    # Set data
-    data = []
-    animes = []
-    updated = False
-    remove = False
-    count = 0
-
-    # Iterate over list of tracked animes and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r+") as file:
-        file.seek(0,2)
-
-        if (file.tell()):
-            file.seek(0)
-            data = json.load(file)
-            newData = []
-
-            for anime in data:
-                saveAnime = True
-                untracked = False
-                newWatchlist = []
-                for watchlist in anime["watchlist"]:
-                    if chat_id in watchlist:
-                        # Check if index matches the list provided
-                        if str(count) in indexList:
-                            # Remove context
-                            if anime["namePreferred"] not in animes:
-                                animes.append(anime["namePreferred"])
-                            updated = True
-                            untracked = True
-
-                        else:
-                            newWatchlist.append(watchlist)
-
-                        count += 1
-
-                    else:
-                        newWatchlist.append(watchlist)
-
-                # Save new watchlist
-                if untracked:
-                    anime["watchlist"] = newWatchlist
-                    
-                # No one is tracking anymore
-                if len(newWatchlist) == 0:
-                    remove = True
-                    saveAnime = False
-
-                # Add to aux list if more contexts tracks
-                if saveAnime:
-                    newData.append(anime)
-
-            # Remove anime from file if no one is tracking
-            if remove:
-                data = newData
-        
-        # Update file
-        if (updated):
-            file.seek(0)
-            file.write(json.dumps(data) + '\n')
-            file.truncate()
-
-    return updated, animes
-
-def retrieve_anime_list(chat_id: str, pageNumber: int = 1):
-    """
-    Retrieve tracked animes based on pagination and chat id.
+    Retrieve tracked shows based on pagination and chat id.
     
     :param chat_id: Telegram's chat id
     :param pageNumber: Current page for pagination
-    :return: List of animes and Total amount of animes
+    :return showList: List of shows
+    :return totalSize: Total amount of shows
     """
-    # Set data
-    aniList = {}
+    showList = {}
 
-    # Iterate over list of tracked animes and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r+") as file:
-        file.seek(0,2)
+    # Iterate over list of tracked shows and check if it is tracked by the context provided
+    with open(TRACKED_LIST_FILE, "r") as file: data = json.loads(file.read() or "[]")
 
-        if (file.tell()):
-            file.seek(0)
-            data = json.load(file)
+    showList.update({
+        show["id"]: show["namePreferred"]
+        for show in data
+        for watchlist in show["watchlist"]
+        if chat_id in watchlist
+    })
 
-            for anime in data:
-                for watchlist in anime["watchlist"]:
-                    if chat_id in watchlist:
-                        aniList.update({anime["id"]: anime["namePreferred"]})
+    # Set pagination information and split show list accordingly
+    totalSize = math.ceil(len(showList) / PAGE_SIZE)
+    if totalSize > 1:
+        start = (pageNumber - 1) * PAGE_SIZE
+        showList = dict(list(showList.items())[start:start + PAGE_SIZE])
 
-    # Set pagination information and split anime list accordingly
-    totalSize = math.ceil(len(aniList)/PAGE_SIZE)
-    if math.ceil(len(aniList)/PAGE_SIZE) > 1:
-        listSlice = slice((pageNumber-1)*PAGE_SIZE,pageNumber*PAGE_SIZE)
-        aniList = dict(list(aniList.items())[listSlice])
+    return showList, totalSize
 
-    return aniList, totalSize
-
-def retrieve_anime_list_detail(chat_id: str, pageNumber: int = 1, usePagination: bool = True):
+def retrieve_show_list_detail(chat_id: str, pageNumber: int = 1, usePagination: bool = True):
     """
-    Retrieve tracked animes with more details based on chat id and w/wo pagination.
+    Retrieve tracked shows with more details based on chat id and w/wo pagination.
     
     :param chat_id: Telegram's chat id
     :param pageNumber: Current page for pagination
     :param usePagination: Ignore or Apply pagination
-    :return: List of animes, Amount of animes on list, Total amount of animes and Index information of animes
+    :return showList: List of shows
+    :return len(showList): Amount of shows on list
+    :return totalSize: Total amount of shows
+    :return indexInformation: Index information of shows
     """
-    # Set data
-    aniList = {}
+    showList = {}
 
-    # Iterate over list of tracked animes and check if it is tracked by the context provided
-    with open(TRACKED_LIST_FILE, "r+") as file:
-        file.seek(0,2)
+    # Iterate over list of tracked shows and check if it is tracked by the context provided
+    with open(TRACKED_LIST_FILE, "r") as file: data = json.loads(file.read() or "[]")
 
-        if (file.tell()):
-            file.seek(0)
-            data = json.load(file)
+    showList.update({
+        f'<a href="{show["url"]}/">{show["namePreferred"]}</a>': '\n' + __format_episode(show, watchlist, chat_id)
+        for show in data
+        for watchlist in show["watchlist"]
+        if chat_id in watchlist
+    })
 
-            for anime in data:
-                for watchlist in anime["watchlist"]:
-                    if chat_id in watchlist:
-                        animeEpisodes = (anime["episodes"] 
-                                         if (anime["episodes"] != None) 
-                                         else (anime["nextAiringEpisode"]["episode"] 
-                                               if anime["nextAiringEpisode"] != None 
-                                               else None))
-                        episode = ((str(watchlist[chat_id]["episode"]) + '/' + str(animeEpisodes) + ' episodes') 
-                                   if str(animeEpisodes) != 'None' 
-                                   else 'TBA')
-                        episode += ((' - episode ' + str(anime["nextAiringEpisode"]["episode"]) + ': ' 
-                                     + datetime.strftime(datetime.fromtimestamp(anime["nextAiringEpisode"]["airingAt"]),'%d/%m/%Y, %H:%M')) 
-                                   if anime["nextAiringEpisode"] != None
-                                   else '')
-                        animeName = '<a href="'+anime["url"]+'/">'+anime["namePreferred"]+'</a>'
-                        aniList.update({animeName: '\n'+episode})
+    # Set pagination information and split show list accordingly
+    totalSize = math.ceil(len(showList) / PAGE_SIZE) if usePagination else len(showList)
+    indexInformation = f"Index {(pageNumber - 1) * PAGE_SIZE}-{pageNumber * PAGE_SIZE - 1}\n\n"
+    if usePagination and totalSize > 1:
+        start = (pageNumber - 1) * PAGE_SIZE
+        showList = dict(list(showList.items())[start:start + PAGE_SIZE])
 
-    # Set pagination information and split anime list accordingly
-    totalSize = math.ceil(len(aniList)/PAGE_SIZE) if usePagination else len(aniList)
-    indexInformation = 'Index ' + str((pageNumber-1)*PAGE_SIZE) + '-' + str(pageNumber*PAGE_SIZE-1) + '\n\n'
-    if usePagination and math.ceil(len(aniList)/PAGE_SIZE) > 1:
-        listSlice = slice((pageNumber-1)*PAGE_SIZE,pageNumber*PAGE_SIZE)
-        aniList = dict(list(aniList.items())[listSlice])
+    return showList, len(showList), totalSize, indexInformation
 
-    return aniList, len(aniList), totalSize, indexInformation
+def __format_episode(show: dict, watchlist: dict, chat_id: str):
+    """
+    Format provided show episode
+    
+    :param show: Show to format
+    :param watchlist: Current watchlist data
+    :param chat_id: Telegram's chat id
+    :return episode: Formated episode
+    """
+    next_ep = show["nextAiringEpisode"]
+    total = show["episodes"] if show["episodes"] is not None else (next_ep["episode"] if next_ep is not None else None)
+
+    episode = f"{watchlist[chat_id]['episode']}/{total} episodes" if str(total) != 'None' else 'TBA'
+    if next_ep is not None:
+        airing = datetime.strftime(datetime.fromtimestamp(next_ep["airingAt"]), '%d/%m/%Y, %H:%M')
+        episode += f" - episode {next_ep['episode']}: {airing}"
+    return episode

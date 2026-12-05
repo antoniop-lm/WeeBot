@@ -3,32 +3,45 @@
 """\
 This script start Anime Watch Party Handler Telegram Bot
 
-:method handleSavedConversations(ContextTypes.DEFAULT_TYPE): NoReturn
-:method handleEpisodesUpdates(ContextTypes.DEFAULT_TYPE): NoReturn
-:method error(update: Update, context: ContextTypes.DEFAULT_TYPE): NoReturn
+:method __next_15min_interval(): Datetime.Datetime
+:method __handleSavedConversations(ContextTypes.DEFAULT_TYPE): NoReturn
+:method __handleEpisodesUpdates(ContextTypes.DEFAULT_TYPE): NoReturn
+:method __error(update: Update, context: ContextTypes.DEFAULT_TYPE): NoReturn
 
 Usage: main.py
 """
 
 __author__ = "Antônio Mazzarolo and Matheus Soares"
 __credits__ = ["Antônio Mazzarolo", "Matheus Soares"]
-__version__ = "1.0.0"
+__version__ = "1.2.1"
 __maintainer__ = "Antônio Mazzarolo"
 __email__ = "aplmazzarolo@gmail.com"
 
-from weebot import EPISODE_CHECK_DELAY, DELETE_DELAY, CONVERSATION_CHECK_DELAY, MESSAGE_TIMEOUT
+from weebot import EPISODE_CHECK_DELAY, DELETE_DELAY, CONVERSATION_CHECK_DELAY
 from weebot import CONVERSATION_FILE, CONVERSATION_FUZZY_STR_FILE, CONVERSATION_PAGINATION_FILE
 import weebot.settings
 import logging, pickle, datetime
-from time import sleep
 from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler, JobQueue
-from weebot.database.update import update_all_anime
+from weebot.database.update import update_all_shows
 from weebot.telegram.callbacks import menu_callback
-from weebot.telegram.commands import options_command, help_command, ping_command, subscribe_command, list_command, unsubscribe_command, untrack_command, seen_command, update_command, catch_command
+from weebot.telegram.commands import command_handler, options_command, list_command
 from weebot.telegram.handlers import handle_message
+from weebot.utils import botHandler
 
-async def handleSavedConversations(context: ContextTypes.DEFAULT_TYPE):
+def __next_15min_interval():
+    """
+    Generate starting time of JobQueue
+    
+    :return datetime.datetime: Time to start
+    """
+    now = datetime.datetime.now()
+    minutes = now.minute + now.second / 60 + now.microsecond / 60_000_000
+    next_block = (int(minutes // 15) + 1) * 15
+    base = now.replace(minute=0, second=0, microsecond=0)
+    return base + datetime.timedelta(minutes=next_block+1)
+
+async def __handleSavedConversations(context: ContextTypes.DEFAULT_TYPE):
     """Asynchronous method.
 
     Expire and save conversation handlers.
@@ -36,66 +49,56 @@ async def handleSavedConversations(context: ContextTypes.DEFAULT_TYPE):
 
     :param context: Telegram's context
     """
-    now = datetime.datetime.now()
-    listToDelete = []
-    for option in weebot.settings.conversations:
-        if weebot.settings.conversations.get(option).get('Timestamp') + datetime.timedelta(minutes=DELETE_DELAY) < now:
-            if weebot.settings.conversations.get(option).get('chat_id') != None:
-                await context.bot.edit_message_text(chat_id=weebot.settings.conversations.get(option).get('chat_id'), 
-                                                    message_id=option,
-                                                    text='This message expired. 😰', 
-                                                    read_timeout=MESSAGE_TIMEOUT, 
-                                                    write_timeout=MESSAGE_TIMEOUT,
-                                                    connect_timeout=MESSAGE_TIMEOUT,
-                                                    pool_timeout=MESSAGE_TIMEOUT)
+    now, listToDelete, deleteDelay = datetime.datetime.now(), [], datetime.timedelta(minutes=DELETE_DELAY)
+    conversations, conversationPagination, conversationFuzzyStr = weebot.settings.conversations, weebot.settings.conversationPagination, weebot.settings.conversationFuzzyStr
+    for option in conversations:
+        if conversations.get(option).get('Timestamp') + deleteDelay < now:
+            if conversations.get(option).get('chat_id') != None:
+                try: await botHandler(context, 'edit', conversations.get(option).get('chat_id'), 'This message expired. 😰', message_id=option)
+                except Exception as e: logging.info('Message %s do not exists anymore. Error: %s', option, str(e))
             listToDelete.append(option)
 
     for option in listToDelete:
-        weebot.settings.conversations.pop(option)
+        conversations.pop(option)
 
     listToDelete = []
-    for option in weebot.settings.conversationPagination:
-        if weebot.settings.conversationPagination.get(option).get('Timestamp') + datetime.timedelta(minutes=DELETE_DELAY) < now:
+    for option in conversationPagination:
+        if conversationPagination.get(option).get('Timestamp') + deleteDelay < now:
             listToDelete.append(option)
 
     for option in listToDelete:
-        weebot.settings.conversationPagination.pop(option)
+        conversationPagination.pop(option)
 
     listToDelete = []
-    for option in weebot.settings.conversationFuzzyStr:
-        if weebot.settings.conversationFuzzyStr.get(option).get('Timestamp') + datetime.timedelta(minutes=DELETE_DELAY) < now:
+    for option in conversationFuzzyStr:
+        if conversationFuzzyStr.get(option).get('Timestamp') + deleteDelay < now:
             listToDelete.append(option)
 
     for option in listToDelete:
-        weebot.settings.conversationFuzzyStr.pop(option)
+        conversationFuzzyStr.pop(option)
     
     with open(CONVERSATION_FILE, 'wb') as f:
-        pickle.dump(weebot.settings.conversations, f)
+        pickle.dump(conversations, f)
     with open(CONVERSATION_PAGINATION_FILE, 'wb') as f:
-        pickle.dump(weebot.settings.conversationPagination, f)
+        pickle.dump(conversationPagination, f)
     with open(CONVERSATION_FUZZY_STR_FILE, 'wb') as f:
-        pickle.dump(weebot.settings.conversationFuzzyStr, f)
+        pickle.dump(conversationFuzzyStr, f)
 
-async def handleEpisodesUpdates(context: ContextTypes.DEFAULT_TYPE):
+async def __handleEpisodesUpdates(context: ContextTypes.DEFAULT_TYPE):
     """Asynchronous method.
 
-    Send information about new anime episode released for each telegram chat and anime.
+    Send information about new show episodes released for each telegram chat and show.
     Run as thread.
 
     :param context: Telegram's context
     """
-    pingList = update_all_anime()
+    pingList = update_all_shows()
     for ping in pingList:
         for chat in ping.keys():
-            for anime in ping[chat]:
-                await context.bot.send_message(chat_id=chat,
-                                               text=anime,
-                                               read_timeout=MESSAGE_TIMEOUT,
-                                               write_timeout=MESSAGE_TIMEOUT,
-                                               connect_timeout=MESSAGE_TIMEOUT,
-                                               pool_timeout=MESSAGE_TIMEOUT)
+            for show in ping[chat]:
+                await botHandler(context, 'send', chat, show)
 
-async def error(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def __error(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Asynchronous method.
 
     Log telegram execution errors.
@@ -115,38 +118,41 @@ if __name__ == '__main__':
     )
     logging.info('Starting bot...')
     app = Application.builder().token(weebot.settings.TOKEN).build()
+    firstRun = __next_15min_interval()
 
     # Commands
     app.add_handler(CommandHandler('start', options_command))
     app.add_handler(CommandHandler('options', options_command))
-    app.add_handler(CommandHandler('help', help_command))
-    app.add_handler(CommandHandler('ping', ping_command))
-    app.add_handler(CommandHandler('subscribe', subscribe_command))
-    app.add_handler(CommandHandler('unsubscribe', unsubscribe_command))
-    app.add_handler(CommandHandler('untrack', untrack_command))
-    app.add_handler(CommandHandler('seen', seen_command))
-    app.add_handler(CommandHandler('update', update_command))
-    app.add_handler(CommandHandler('catch', catch_command))
     app.add_handler(CommandHandler('list', list_command))
+    app.add_handler(CommandHandler('help', command_handler))
+    app.add_handler(CommandHandler('ping', command_handler))
+    app.add_handler(CommandHandler('subscribe', command_handler))
+    app.add_handler(CommandHandler('unsubscribe', command_handler))
+    app.add_handler(CommandHandler('untrack', command_handler))
+    app.add_handler(CommandHandler('seen', command_handler))
+    app.add_handler(CommandHandler('update', command_handler))
+    app.add_handler(CommandHandler('pin', command_handler))
+    app.add_handler(CommandHandler('catch', command_handler))
 
     # Messages
     app.add_handler(MessageHandler(filters.TEXT, handle_message))
 
     # Errors
-    app.add_error_handler(error)
+    app.add_error_handler(__error)
 
     # Callback
     app.add_handler(CallbackQueryHandler(menu_callback))
 
     # Update file and expire conversations
     conversationBackup_job_queue: JobQueue = app.job_queue
-    conversationBackup_job_queue.run_repeating(handleSavedConversations, CONVERSATION_CHECK_DELAY)
+    converstationJob = conversationBackup_job_queue.run_repeating(__handleSavedConversations, CONVERSATION_CHECK_DELAY, first=firstRun)
 
     # Send new episodes updates
     episodeUpdate_job_queue: JobQueue = app.job_queue
-    episodeUpdate_job_queue.run_repeating(handleEpisodesUpdates, EPISODE_CHECK_DELAY)
+    episodeJob = episodeUpdate_job_queue.run_repeating(__handleEpisodesUpdates, EPISODE_CHECK_DELAY, first=firstRun)
 
     # Polls the bot
     logging.info('Polling...')
-    app.run_polling(poll_interval=3,
-                    close_loop=False)
+    app.run_polling(poll_interval=3, close_loop=False)
+    logging.info(converstationJob.next_t)
+    logging.info(episodeJob.next_t)
